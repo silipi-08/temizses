@@ -18,7 +18,7 @@ pub struct DriftBuffer {
 
 impl DriftBuffer {
     pub fn new(hedef: usize, tolerans: usize) -> Self {
-        let kapasite = (4 * (hedef + tolerans)).max(1);
+        let kapasite = (2 * (hedef + tolerans)).max(1);
         Self {
             buf: vec![0.0; kapasite],
             oku: 0,
@@ -48,7 +48,16 @@ impl DriftBuffer {
     }
 
     pub fn pull(&mut self, out: &mut [f32]) {
+        #[derive(Clone, Copy, PartialEq)]
+        enum Duzeltme {
+            Yok,
+            At,
+            Tekrarla,
+        }
         let kap = self.buf.len();
+        let out_len = out.len();
+        // Düzeltme yönü çekme başına bir kez, doluluktan seçilir (tampon boyutundan bağımsız).
+        let mut mod_ = None;
         for (i, o) in out.iter_mut().enumerate() {
             if self.hazirlaniyor {
                 if self.dolu >= self.hedef && self.dolu > 0 {
@@ -59,15 +68,22 @@ impl DriftBuffer {
                     continue;
                 }
             }
+            let yon = *mod_.get_or_insert(if self.dolu > self.hedef + self.tolerans {
+                Duzeltme::At
+            } else if self.dolu < self.hedef.saturating_sub(self.tolerans) || self.dolu <= out_len {
+                // alt sinirin altinda ya da bu cekme tamponu bosaltacaksa (sinirda 480 vs 481)
+                Duzeltme::Tekrarla
+            } else {
+                Duzeltme::Yok
+            });
             self.sayac += 1;
             let mut tekrar = false;
             if self.sayac == 100 {
                 self.sayac = 0;
-                if self.dolu > self.hedef + self.tolerans && self.dolu > 1 {
-                    // bir örnek at
+                if yon == Duzeltme::At && self.dolu > 1 {
                     self.oku = (self.oku + 1) % kap;
                     self.dolu -= 1;
-                } else if self.dolu < self.hedef.saturating_sub(self.tolerans) {
+                } else if yon == Duzeltme::Tekrarla && self.dolu > 0 {
                     tekrar = true;
                 }
             }
@@ -79,7 +95,7 @@ impl DriftBuffer {
                 self.oku = (self.oku + 1) % kap;
                 self.dolu -= 1;
             } else {
-                // taşma: kalanı sustur, yeniden hazırlan
+                // gerçek boşalma: kalanı sustur, yeniden hazırlan
                 for r in &mut out[i..] {
                     *r = 0.0;
                 }
@@ -88,10 +104,6 @@ impl DriftBuffer {
                 self.sayac = 0;
                 return;
             }
-        }
-        if self.dolu == 0 {
-            self.hazirlaniyor = true;
-            self.sayac = 0;
         }
     }
 
