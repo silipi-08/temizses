@@ -13,6 +13,7 @@ use crate::auto_guc::AutoGuc;
 use crate::cihaz::{cable_sec, mikrofon_adi_sec};
 use crate::denoiser::{Denoiser, HOP};
 use crate::drift::DriftBuffer;
+use crate::gecikme::Olcum;
 pub use crate::guc::Guc;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample};
@@ -62,6 +63,11 @@ pub struct Donusturucu {
 }
 
 impl Donusturucu {
+    /// Yeniden örnekleyicinin değişmez gecikmesi (çıkış hızında çerçeve).
+    pub fn gecikme(&self) -> usize {
+        self.rs.as_ref().map_or(0, |r| r.output_delay())
+    }
+
     pub fn new(giris_hz: usize, cikis_hz: usize, kanal: usize) -> anyhow::Result<Self> {
         let rs = if giris_hz == cikis_hz {
             None
@@ -152,6 +158,8 @@ struct Hat {
     cikis_hz: usize,
     giris_sayac: AtomicU64,
     cikis_sayac: AtomicU64,
+    /// Yalnız `TEMIZSES_IZLE` açıkken: iç gecikme ölçümü.
+    olcum: Option<Olcum>,
 }
 
 fn kilitle<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -168,9 +176,13 @@ where
     T: SizedSample,
     f32: FromSample<T>,
 {
+    let mut taban = None;
     cihaz.build_input_stream(
         cfg,
-        move |veri: &[T], _: &cpal::InputCallbackInfo| {
+        move |veri: &[T], bilgi: &cpal::InputCallbackInfo| {
+            if let Some(o) = &hat.olcum {
+                o.giris(&mut taban, bilgi.timestamp(), (veri.len() / hat.giris_kanal) as u64);
+            }
             {
                 let kap = hat.giris_kapasite;
                 let k = hat.giris_kanal;
@@ -215,12 +227,27 @@ where
     let kanal = cfg.channels.max(1) as usize;
     let mut mono = vec![0f32; 4096];
     let blok = mono.len() * kanal;
+    let mut taban = None;
     cihaz.build_output_stream(
         cfg,
-        move |veri: &mut [T], _: &cpal::OutputCallbackInfo| {
+        move |veri: &mut [T], bilgi: &cpal::OutputCallbackInfo| {
+            let mut ilk = true;
             for parca in veri.chunks_mut(blok) {
                 let n = parca.len() / kanal;
-                kilitle(&hat.drift).pull(&mut mono[..n]);
+                {
+                    let mut dr = kilitle(&hat.drift);
+                    // Ölçüm: yalnız ilk parçanın ilk örneği için; boşalma/hazırlanma sessizliği sayılmaz.
+                    let once = hat.olcum.as_ref().filter(|_| ilk).map(|o| {
+                        (dr.doluluk(), o.itilen.load(Ordering::Relaxed), dr.eksik_sayisi())
+                    });
+                    dr.pull(&mut mono[..n]);
+                    if let (Some(o), Some((doluluk, itilen, eksik))) = (&hat.olcum, once) {
+                        if dr.eksik_sayisi() == eksik {
+                            o.cikis(&mut taban, bilgi.timestamp(), doluluk, itilen, hat.giris_hz, hat.cikis_hz);
+                        }
+                    }
+                    ilk = false;
+                }
                 for (cerceve, &x) in parca.chunks_exact_mut(kanal).zip(&mono[..n]) {
                     cerceve.fill(T::from_sample(x.clamp(-1.0, 1.0)));
                 }
@@ -258,7 +285,7 @@ fn mikrofon_sec(host: &cpal::Host, ayar_mic: Option<&str>) -> Option<Mikrofon> {
     Some(Mikrofon { cihaz, ad, varsayilan, varsayilan_adi })
 }
 
-fn hat_yap(giris: &cpal::SupportedStreamConfig, cikis_hz: usize) -> Arc<Hat> {
+fn hat_yap(giris: &cpal::SupportedStreamConfig, cikis_hz: usize, izle: bool) -> Arc<Hat> {
     let giris_hz = giris.sample_rate().0 as usize;
     let giris_kanal = giris.channels().max(1) as usize;
     let giris_kapasite = giris_hz * giris_kanal;
@@ -273,6 +300,7 @@ fn hat_yap(giris: &cpal::SupportedStreamConfig, cikis_hz: usize) -> Arc<Hat> {
         cikis_hz,
         giris_sayac: AtomicU64::new(0),
         cikis_sayac: AtomicU64::new(0),
+        olcum: izle.then(Olcum::default),
     })
 }
 
@@ -327,7 +355,7 @@ struct Akislar {
     varsayilan_kontrol: Instant,
 }
 
-fn ac(host: &cpal::Host, ayar_mic: Option<&str>) -> Result<Akislar, Durum> {
+fn ac(host: &cpal::Host, ayar_mic: Option<&str>, izle: bool) -> Result<Akislar, Durum> {
     let cikislar: Vec<cpal::Device> = host.output_devices().map(|d| d.collect()).unwrap_or_default();
     let adlar: Vec<String> = cikislar.iter().map(|d| d.name().unwrap_or_default()).collect();
     let cable = &cikislar[cable_sec(&adlar)?];
@@ -336,7 +364,7 @@ fn ac(host: &cpal::Host, ayar_mic: Option<&str>) -> Result<Akislar, Durum> {
     let mic = mikrofon_sec(host, ayar_mic).ok_or(Durum::MikrofonYok)?;
     let gcfg = mic.cihaz.default_input_config().map_err(|_| Durum::MikrofonYok)?;
 
-    let hat = hat_yap(&gcfg, ccfg.sample_rate().0 as usize);
+    let hat = hat_yap(&gcfg, ccfg.sample_rate().0 as usize, izle);
     let giris_hata = Arc::new(AtomicBool::new(false));
     let cikis_hata = Arc::new(AtomicBool::new(false));
 
@@ -434,6 +462,13 @@ fn isleme_dongusu(rx: Receiver<IsMesaj>, mut guc: Guc, izle: bool) {
                         }
                     }
                     hat = if cevirici.is_some() { h } else { None };
+                    if let (Some(h), Some((g, c))) = (&hat, &cevirici) {
+                        if let Some(o) = &h.olcum {
+                            let dfn = d.as_ref().map_or(0, |d| d.gecikme_ornek());
+                            let s = (dfn + g.gecikme()) as f64 / HZ as f64 + c.gecikme() as f64 / h.cikis_hz as f64;
+                            o.sabit_us.store((s * 1e6) as u64, Ordering::Relaxed);
+                        }
+                    }
                 }
                 IsMesaj::Guc(g) => {
                     guc = g;
@@ -489,7 +524,13 @@ fn isleme_dongusu(rx: Receiver<IsMesaj>, mut guc: Guc, izle: bool) {
             }
             cikan.clear();
             cc.isle(&cikis, &mut cikan);
-            kilitle(&h.drift).push(&cikan);
+            {
+                let mut dr = kilitle(&h.drift);
+                dr.push(&cikan);
+                if let Some(o) = &h.olcum {
+                    o.itilen.fetch_add(cikan.len() as u64, Ordering::Relaxed);
+                }
+            }
             bas += HOP;
 
             if izle {
@@ -508,6 +549,9 @@ fn isleme_dongusu(rx: Receiver<IsMesaj>, mut guc: Guc, izle: bool) {
                         iz_en_uzun.as_secs_f64() * 1000.0
                     );
                     (iz_hop, iz_kare, iz_en_uzun, iz_eksik) = (0, 0.0, Duration::ZERO, eksik);
+                    if let Some(p) = h.olcum.as_ref().and_then(|o| o.ozet_al()) {
+                        eprintln!("{p}");
+                    }
                 }
             }
         }
@@ -534,6 +578,7 @@ struct Denetim {
     akis: Option<Akislar>,
     yb: YenidenBaglan,
     is_tx: Sender<IsMesaj>,
+    izle: bool,
 }
 
 impl Denetim {
@@ -544,7 +589,7 @@ impl Denetim {
 
     fn dene(&mut self) {
         self.durdur(); // eskiyi önce kapat
-        match ac(&self.host, self.ayar_mic.as_deref()) {
+        match ac(&self.host, self.ayar_mic.as_deref(), self.izle) {
             Ok(a) => {
                 eprintln!("ses: \"{}\" -> CABLE Input", a.mic.ad);
                 let _ = self.is_tx.send(IsMesaj::Hat(Some(a.hat.clone())));
@@ -600,7 +645,7 @@ fn denetim(rx: Receiver<Komut>, durum_tx: Sender<Durum>, ayar_mic: Option<String
         .name("temizses-isleme".into())
         .spawn(move || isleme_dongusu(is_rx, guc, izle))
         .expect("işleme iş parçacığı");
-    let mut dt = Denetim { host: cpal::default_host(), ayar_mic, akis: None, yb: YenidenBaglan::new(), is_tx };
+    let mut dt = Denetim { host: cpal::default_host(), ayar_mic, akis: None, yb: YenidenBaglan::new(), is_tx, izle };
     let mut acik = true;
     let mut son: Option<Durum> = None;
     dt.dene();
@@ -657,7 +702,7 @@ pub fn mikrofon_dene(ayar_mic: Option<&str>, guc: Guc, sure: Duration) -> anyhow
         cfg.channels(),
         cfg.sample_format()
     );
-    let hat = hat_yap(&cfg, HZ);
+    let hat = hat_yap(&cfg, HZ, true);
     let hata = Arc::new(AtomicBool::new(false));
     let akis = mikrofon_ac(&mic, &cfg, &hat, &hata).map_err(|e| anyhow::anyhow!(e))?;
     let (tx, rx) = mpsc::channel();

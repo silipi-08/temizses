@@ -48,6 +48,11 @@ impl Denoiser {
         }
     }
 
+    /// Modelin değişmez algoritmik gecikmesi (örnek): STFT (fft - hop) + bakış ileri * hop.
+    pub fn gecikme_ornek(&self) -> usize {
+        self.df.fft_size - self.df.hop_size + self.df.lookahead * self.df.hop_size
+    }
+
     pub fn set_atten(&mut self, db: f32) {
         self.df.set_atten_lim(db);
     }

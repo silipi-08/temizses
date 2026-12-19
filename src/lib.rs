@@ -3,6 +3,7 @@ pub mod ayarlar;
 pub mod cihaz;
 pub mod denoiser;
 pub mod drift;
+pub mod gecikme;
 pub mod guc;
 pub mod ses;
 pub mod tepsi;
