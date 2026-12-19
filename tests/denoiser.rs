@@ -18,10 +18,9 @@ fn oku(yol: &Path) -> Vec<f32> {
 fn ayni_cikis_cli_ile() {
     let ref_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join("ref");
     std::fs::create_dir_all(&ref_dir).unwrap();
-    // Referans: kütüphane varsayılanlarıyla aynı eşikler (CLI varsayılanları farklı), -D yok.
+    // Referans: saf CLI varsayılanları (post-filter kapalı, atten 100), -D yok.
     let durum = Command::new(REFERANS_EXE)
-        .args(["-a", "100", "--min-db-thresh", "-10", "--max-db-erb-thresh", "30"])
-        .args(["--max-db-df-thresh", "20", "--reduce-mask", "2", "-o"])
+        .arg("-o")
         .arg(&ref_dir)
         .arg(GIRIS)
         .status()
