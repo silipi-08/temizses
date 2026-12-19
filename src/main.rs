@@ -4,7 +4,9 @@ use temizses::denoiser::HOP;
 use temizses::guc::Guc;
 use temizses::Denoiser;
 
-const KULLANIM: &str = "Kullanım: temizses --dosya <giris.wav> <cikis.wav> [--guc tam|orta|hafif|otomatik] [--rapor]";
+const KULLANIM: &str = "Kullanım: temizses --dosya <giris.wav> <cikis.wav> [--guc tam|orta|hafif|otomatik] [--rapor]
+       temizses --canli [--mic <ad>] [--guc ...]   (Enter ya da stdin kapanınca çıkar; TEMIZSES_IZLE=1 istatistik yazar)
+       temizses --mikrofon-dene <saniye> [--mic <ad>] [--guc ...]   (CABLE'sız yakalama + işleme denemesi)";
 
 fn main() -> ExitCode {
     match calistir() {
@@ -21,6 +23,9 @@ fn calistir() -> anyhow::Result<()> {
     let mut dosya: Option<(String, String)> = None;
     let mut guc = Guc::Tam;
     let mut rapor = false;
+    let mut canli = false;
+    let mut dene: Option<u64> = None;
+    let mut mic: Option<String> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -34,6 +39,18 @@ fn calistir() -> anyhow::Result<()> {
                 })?;
                 i += 2;
             }
+            "--canli" => {
+                canli = true;
+                i += 1;
+            }
+            "--mikrofon-dene" if i + 1 < args.len() => {
+                dene = Some(args[i + 1].parse().map_err(|_| anyhow::anyhow!("geçersiz süre\n{KULLANIM}"))?);
+                i += 2;
+            }
+            "--mic" if i + 1 < args.len() => {
+                mic = Some(args[i + 1].clone());
+                i += 2;
+            }
             "--rapor" => {
                 rapor = true;
                 i += 1;
@@ -41,8 +58,30 @@ fn calistir() -> anyhow::Result<()> {
             _ => anyhow::bail!("anlaşılmayan argüman '{}'\n{KULLANIM}", args[i]),
         }
     }
+    if let Some(sn) = dene {
+        return temizses::ses::mikrofon_dene(mic.as_deref(), guc, std::time::Duration::from_secs(sn));
+    }
+    if canli {
+        canli_calistir(mic, guc);
+        return Ok(());
+    }
     let (giris, cikis) = dosya.ok_or_else(|| anyhow::anyhow!("{KULLANIM}"))?;
     dosya_isle(&giris, &cikis, guc, rapor)
+}
+
+/// Geçici konsol girişi (Task 6 tepsiyi varsayılan yapacak): motoru çalıştırır, durumları yazar.
+fn canli_calistir(mic: Option<String>, guc: Guc) {
+    let (tx, rx) = temizses::ses::baslat(mic, guc);
+    let yazici = std::thread::spawn(move || {
+        for d in rx {
+            eprintln!("Durum: {d:?}");
+        }
+    });
+    let mut satir = String::new();
+    let _ = std::io::stdin().read_line(&mut satir);
+    let _ = tx.send(temizses::ses::Komut::Cik);
+    drop(tx);
+    let _ = yazici.join();
 }
 
 /// wav -> mono f32 48 kHz -> hop hop işle -> 16 bit wav (aynı uzunluk).
