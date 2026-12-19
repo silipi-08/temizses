@@ -1,0 +1,26 @@
+[package]
+name = "temizses"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+deep_filter = { path = "D:/karantina/DeepFilterNet/libDF", default-features = false, features = ["tract", "default-model"] }
+anyhow = "1"
+ndarray = "0.15"
+cpal = "0.15"
+rubato = "0.14"
+tray-icon = "0.19"
+muda = "0.15"
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+winreg = "0.52"
+hound = "3.5"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+[profile.dev.package."*"]
+opt-level = 3
+debug-assertions = false
+
+[profile.test.package."*"]
+opt-level = 3
+debug-assertions = false
