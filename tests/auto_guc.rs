@@ -54,3 +54,18 @@ fn tik_sesleri_tabani_oynatmaz() {
     }
     assert!(en_cok <= 35.0, "en_cok = {en_cok}");
 }
+
+#[test]
+fn sonlu_olmayan_girdi_zehirlemez() {
+    let mut a = AutoGuc::new();
+    calistir(&mut a, 100, 0.0, -63.0);
+    for _ in 0..200 {
+        for (l, r) in [(0.0, f32::NEG_INFINITY), (0.0, f32::NAN), (f32::NAN, -63.0), (f32::NAN, f32::NAN)] {
+            let v = a.update(l, r);
+            assert!(v.is_finite() && (30.0..=100.0).contains(&v), "v = {v}");
+        }
+    }
+    // normal davranış sürer: gürültü artınca yükselir
+    let v = calistir(&mut a, 500, 0.0, -48.0);
+    assert!(v > 85.0, "v = {v}");
+}
