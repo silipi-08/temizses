@@ -5,5 +5,7 @@ pub mod denoiser;
 pub mod drift;
 pub mod guc;
 pub mod ses;
+pub mod tepsi;
+pub mod vurgu;
 
 pub use denoiser::Denoiser;

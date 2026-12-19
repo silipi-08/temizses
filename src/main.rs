@@ -1,3 +1,5 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use std::process::ExitCode;
 use temizses::auto_guc::AutoGuc;
 use temizses::denoiser::HOP;
@@ -18,8 +20,23 @@ fn main() -> ExitCode {
     }
 }
 
+#[cfg(windows)]
+fn konsola_baglan() {
+    use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+    unsafe {
+        let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+}
+
+#[cfg(not(windows))]
+fn konsola_baglan() {}
+
 fn calistir() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.is_empty() {
+        return temizses::tepsi::calistir();
+    }
+    konsola_baglan();
     let mut dosya: Option<(String, String)> = None;
     let mut guc = Guc::Tam;
     let mut rapor = false;
