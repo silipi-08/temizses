@@ -19,7 +19,8 @@ fn sessiz_oda_orta() {
 fn gurultu_artinca_hizli() {
     let mut a = AutoGuc::new();
     calistir(&mut a, 500, 0.0, -63.0);
-    let v = calistir(&mut a, 100, 0.0, -48.0);
+    // 0.5 s medyan ~0.25 s gecikme ekler (controller ruling R7): 100 yerine 125 hop.
+    let v = calistir(&mut a, 125, 0.0, -48.0);
     assert!(v > 85.0, "v = {v}");
 }
 
@@ -40,4 +41,16 @@ fn konusma_tabani_oynatmaz() {
     calistir(&mut a, 500, 0.0, -63.0);
     let v = calistir(&mut a, 300, 20.0, -30.0);
     assert!((30.0..=32.0).contains(&v), "v = {v}");
+}
+
+#[test]
+fn tik_sesleri_tabani_oynatmaz() {
+    let mut a = AutoGuc::new();
+    calistir(&mut a, 500, 0.0, -63.0);
+    let mut en_cok = 0.0f32;
+    for i in 0..1000 {
+        let rms = if i % 20 == 0 { -45.0 } else { -63.0 };
+        en_cok = en_cok.max(a.update(0.0, rms));
+    }
+    assert!(en_cok <= 35.0, "en_cok = {en_cok}");
 }

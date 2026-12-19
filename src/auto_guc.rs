@@ -10,6 +10,8 @@ const MIN_ATTEN: f32 = 30.0;
 const MAX_ATTEN: f32 = 100.0;
 const TABAN_TAU_YUKARI_S: f32 = 0.1; // taban yükselirken (gürültü artıyor)
 const TABAN_TAU_ASAGI_S: f32 = 1.0; // taban alçalırken
+// Kısa tıklamaları (klavye vb.) eler; 0.5 s pencere. Başlangıç değeri, Task 7'de ayarlanacak.
+const MEDYAN_PENCERE: usize = 51;
 const CIKIS_TAU_YUKARI_S: f32 = 0.5;
 const CIKIS_TAU_ASAGI_S: f32 = 4.0;
 
@@ -18,6 +20,9 @@ fn katsayi(tau_s: f32) -> f32 {
 }
 
 pub struct AutoGuc {
+    halka: [f32; MEDYAN_PENCERE],
+    halka_sayi: usize,
+    halka_yaz: usize,
     taban_db: Option<f32>,
     cikis: f32,
     a_taban_yukari: f32,
@@ -29,6 +34,9 @@ pub struct AutoGuc {
 impl AutoGuc {
     pub fn new() -> AutoGuc {
         AutoGuc {
+            halka: [0.0; MEDYAN_PENCERE],
+            halka_sayi: 0,
+            halka_yaz: 0,
             taban_db: None,
             cikis: MIN_ATTEN,
             a_taban_yukari: katsayi(TABAN_TAU_YUKARI_S),
@@ -41,11 +49,19 @@ impl AutoGuc {
     /// Bir hop için çağır; sonraki hop'un attenuation limitini (dB) döndürür.
     pub fn update(&mut self, lsnr_db: f32, giris_rms_db: f32) -> f32 {
         if lsnr_db < KONUSMA_ESIGI_DB {
+            self.halka[self.halka_yaz] = giris_rms_db;
+            self.halka_yaz = (self.halka_yaz + 1) % MEDYAN_PENCERE;
+            self.halka_sayi = (self.halka_sayi + 1).min(MEDYAN_PENCERE);
+            let mut kopya = [0.0f32; MEDYAN_PENCERE];
+            kopya[..self.halka_sayi].copy_from_slice(&self.halka[..self.halka_sayi]);
+            let dilim = &mut kopya[..self.halka_sayi];
+            dilim.sort_by(|a, b| a.total_cmp(b));
+            let medyan = dilim[self.halka_sayi / 2];
             self.taban_db = Some(match self.taban_db {
-                None => giris_rms_db,
+                None => medyan,
                 Some(t) => {
-                    let a = if giris_rms_db > t { self.a_taban_yukari } else { self.a_taban_asagi };
-                    t + a * (giris_rms_db - t)
+                    let a = if medyan > t { self.a_taban_yukari } else { self.a_taban_asagi };
+                    t + a * (medyan - t)
                 }
             });
         }
