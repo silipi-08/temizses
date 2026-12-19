@@ -1,6 +1,8 @@
 /// Gürültü bastırma gücü. `Otomatik` için üst sınır yoktur; Task 2 ekleyecek.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Guc {
+    #[default]
     Otomatik,
     Tam,
     Orta,
