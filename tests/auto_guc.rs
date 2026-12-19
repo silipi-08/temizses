@@ -1,0 +1,43 @@
+use temizses::auto_guc::AutoGuc;
+
+fn calistir(a: &mut AutoGuc, n: usize, lsnr: f32, rms: f32) -> f32 {
+    let mut son = 0.0;
+    for _ in 0..n {
+        son = a.update(lsnr, rms);
+    }
+    son
+}
+
+#[test]
+fn sessiz_oda_orta() {
+    let mut a = AutoGuc::new();
+    let v = calistir(&mut a, 1000, 0.0, -63.0);
+    assert!((30.0..=32.0).contains(&v), "v = {v}");
+}
+
+#[test]
+fn gurultu_artinca_hizli() {
+    let mut a = AutoGuc::new();
+    calistir(&mut a, 500, 0.0, -63.0);
+    let v = calistir(&mut a, 100, 0.0, -48.0);
+    assert!(v > 85.0, "v = {v}");
+}
+
+#[test]
+fn gurultu_azalinca_yavas() {
+    let mut a = AutoGuc::new();
+    calistir(&mut a, 500, 0.0, -63.0);
+    calistir(&mut a, 300, 0.0, -48.0);
+    let v = calistir(&mut a, 100, 0.0, -63.0);
+    assert!(v > 60.0, "100 hop sonra v = {v}");
+    let v = calistir(&mut a, 1500, 0.0, -63.0);
+    assert!(v < 35.0, "1500 hop sonra v = {v}");
+}
+
+#[test]
+fn konusma_tabani_oynatmaz() {
+    let mut a = AutoGuc::new();
+    calistir(&mut a, 500, 0.0, -63.0);
+    let v = calistir(&mut a, 300, 20.0, -30.0);
+    assert!((30.0..=32.0).contains(&v), "v = {v}");
+}

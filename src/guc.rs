@@ -28,3 +28,26 @@ impl Guc {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_bilinen_ve_bilinmeyen() {
+        assert_eq!(Guc::parse("otomatik"), Some(Guc::Otomatik));
+        assert_eq!(Guc::parse("tam"), Some(Guc::Tam));
+        assert_eq!(Guc::parse("orta"), Some(Guc::Orta));
+        assert_eq!(Guc::parse("hafif"), Some(Guc::Hafif));
+        assert_eq!(Guc::parse("Tam"), None);
+        assert_eq!(Guc::parse(""), None);
+    }
+
+    #[test]
+    fn atten_db_degerleri() {
+        assert_eq!(Guc::Tam.atten_db(), Some(100.0));
+        assert_eq!(Guc::Orta.atten_db(), Some(30.0));
+        assert_eq!(Guc::Hafif.atten_db(), Some(15.0));
+        assert_eq!(Guc::Otomatik.atten_db(), None);
+    }
+}
