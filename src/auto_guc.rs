@@ -48,9 +48,9 @@ impl AutoGuc {
 
     /// Bir hop için çağır; sonraki hop'un attenuation limitini (dB) döndürür.
     pub fn update(&mut self, lsnr_db: f32, giris_rms_db: f32) -> f32 {
-        // Sözleşme: çıktı her zaman 30..=100. NaN/-inf RMS -120 dB'ye çekilir;
+        // Sözleşme: çıktı her zaman 30..=100. NaN/-inf RMS -120 dB'ye, +inf RMS 20 dB'ye çekilir;
         // NaN lsnr'li hop'un tabana katkısı yok sayılır (konuşma gibi muamele).
-        let giris_rms_db = if giris_rms_db.is_nan() { -120.0 } else { giris_rms_db.max(-120.0) };
+        let giris_rms_db = if giris_rms_db.is_nan() { -120.0 } else { giris_rms_db.clamp(-120.0, 20.0) };
         if lsnr_db < KONUSMA_ESIGI_DB {
             self.halka[self.halka_yaz] = giris_rms_db;
             self.halka_yaz = (self.halka_yaz + 1) % MEDYAN_PENCERE;

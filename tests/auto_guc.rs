@@ -69,3 +69,15 @@ fn sonlu_olmayan_girdi_zehirlemez() {
     let v = calistir(&mut a, 500, 0.0, -48.0);
     assert!(v > 85.0, "v = {v}");
 }
+
+#[test]
+fn sonsuz_rms_nan_yapmaz() {
+    let mut a = AutoGuc::new();
+    calistir(&mut a, 50, 0.0, -63.0);
+    let v = a.update(0.0, f32::INFINITY);
+    assert!(v.is_finite() && (30.0..=100.0).contains(&v), "v = {v}");
+    for _ in 0..200 {
+        let v = a.update(0.0, -63.0);
+        assert!(v.is_finite() && (30.0..=100.0).contains(&v), "v = {v}");
+    }
+}

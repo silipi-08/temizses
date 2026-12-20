@@ -44,6 +44,17 @@ pub fn mikrofon_adi_sec(girisler: &[String], varsayilan: Option<&str>, ayar: Opt
         .map(|(i, _)| (i, true))
 }
 
+/// Varsayılan mikrofona düşülmüşken, ayardaki (döngü olmayan) mikrofon geri takıldı mı?
+pub fn secili_geri_geldi_mi(girisler: &[String], ayar: Option<&str>, varsayilan_izleniyor: bool) -> bool {
+    if !varsayilan_izleniyor {
+        return false;
+    }
+    let Some(ad) = ayar.filter(|a| !dongu_cihazi_mi(a)) else {
+        return false;
+    };
+    girisler.iter().any(|g| g == ad)
+}
+
 /// Seçilebilir mikrofonlar: giriş cihazları, döngü cihazları hariç.
 pub fn mikrofonlar() -> Vec<String> {
     let host = cpal::default_host();

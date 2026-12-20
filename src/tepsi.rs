@@ -6,7 +6,7 @@ use crate::guc::Guc;
 use crate::ses::{self, Durum, Komut};
 use crate::vurgu;
 use muda::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tray_icon::{Icon, TrayIconBuilder};
 use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE};
 use windows_sys::Win32::System::Threading::CreateMutexW;
@@ -112,6 +112,26 @@ fn ayarlari_kaydet(ayar: &Ayarlar) {
     }
 }
 
+fn mic_menusunu_doldur(
+    mic_menusu: &Submenu,
+    liste: &[String],
+    secili_mic: Option<&str>,
+) -> anyhow::Result<Vec<(String, CheckMenuItem)>> {
+    while mic_menusu.remove_at(0).is_some() {}
+    let mut ogeler = Vec::new();
+    for ad in liste {
+        let secili = secili_mic == Some(ad.as_str());
+        let oge = CheckMenuItem::new(ad, true, secili, None);
+        mic_menusu.append(&oge)?;
+        ogeler.push((ad.clone(), oge));
+    }
+    if ogeler.is_empty() {
+        let yok = MenuItem::new("Mikrofon bulunamadı", false, None);
+        mic_menusu.append(&yok)?;
+    }
+    Ok(ogeler)
+}
+
 /// Sistem tepsisi uygulamasını başlatır. Başka bir örnek zaten çalışıyorsa sessizce çıkar.
 pub fn calistir() -> anyhow::Result<()> {
     let Some(_kilit) = tek_ornek_kilidi() else {
@@ -130,10 +150,7 @@ pub fn calistir() -> anyhow::Result<()> {
     let aktif_simge = simge_olustur(vurgu_renk)?;
     let pasif_simge = simge_olustur(PASIF_RENK)?;
 
-    let (komut_tx, durum_rx) = ses::baslat(ayar.mikrofon.clone(), ayar.guc);
-    if !ayar.acik {
-        let _ = komut_tx.send(Komut::Kapat);
-    }
+    let (komut_tx, durum_rx) = ses::baslat(ayar.mikrofon.clone(), ayar.guc, ayar.acik);
 
     let baslangic_durum = if ayar.acik {
         Durum::Calisiyor
@@ -143,19 +160,10 @@ pub fn calistir() -> anyhow::Result<()> {
     let durum_ogesi = MenuItem::new(durum_metni(baslangic_durum), false, None);
     let acik_ogesi = CheckMenuItem::new("Açık", true, ayar.acik, None);
 
-    let mic_listesi = cihaz::mikrofonlar();
+    let mut mic_adlari = cihaz::mikrofonlar();
     let mic_menusu = Submenu::new("Mikrofon", true);
-    let mut mic_ogeleri: Vec<(String, CheckMenuItem)> = Vec::new();
-    for ad in mic_listesi {
-        let secili = ayar.mikrofon.as_deref() == Some(ad.as_str());
-        let oge = CheckMenuItem::new(&ad, true, secili, None);
-        mic_menusu.append(&oge)?;
-        mic_ogeleri.push((ad, oge));
-    }
-    if mic_ogeleri.is_empty() {
-        let yok = MenuItem::new("Mikrofon bulunamadı", false, None);
-        mic_menusu.append(&yok)?;
-    }
+    let mut mic_ogeleri = mic_menusunu_doldur(&mic_menusu, &mic_adlari, ayar.mikrofon.as_deref())?;
+    let mut son_mic_kontrol = Instant::now();
 
     let guc_menusu = Submenu::new("Güç", true);
     let guc_tanimlari = [
@@ -264,6 +272,17 @@ pub fn calistir() -> anyhow::Result<()> {
                 ayar.mikrofon = Some(secilen.clone());
                 let _ = komut_tx.send(Komut::Mikrofon(secilen));
                 ayarlari_kaydet(&ayar);
+            }
+        }
+
+        if son_mic_kontrol.elapsed() >= Duration::from_secs(3) {
+            son_mic_kontrol = Instant::now();
+            let yeni = cihaz::mikrofonlar();
+            if yeni != mic_adlari {
+                if let Ok(ogeler) = mic_menusunu_doldur(&mic_menusu, &yeni, ayar.mikrofon.as_deref()) {
+                    mic_ogeleri = ogeler;
+                    mic_adlari = yeni;
+                }
             }
         }
 

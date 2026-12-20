@@ -4,6 +4,13 @@
 //! `hedef - tolerans` altındaysa her 100 çekilen örnekte bir örnek tekrarlanır.
 //! `push`/`pull` bellek ayırmaz.
 
+#[derive(Clone, Copy, PartialEq)]
+enum Duzeltme {
+    Yok,
+    At,
+    Tekrarla,
+}
+
 pub struct DriftBuffer {
     buf: Vec<f32>,
     oku: usize,
@@ -11,6 +18,7 @@ pub struct DriftBuffer {
     hedef: usize,
     tolerans: usize,
     hazirlaniyor: bool,
+    duzeltme: Duzeltme,
     sayac: usize,
     son: f32,
     eksik: u64,
@@ -26,6 +34,7 @@ impl DriftBuffer {
             hedef,
             tolerans,
             hazirlaniyor: true,
+            duzeltme: Duzeltme::Yok,
             sayac: 0,
             son: 0.0,
             eksik: 0,
@@ -48,15 +57,10 @@ impl DriftBuffer {
     }
 
     pub fn pull(&mut self, out: &mut [f32]) {
-        #[derive(Clone, Copy, PartialEq)]
-        enum Duzeltme {
-            Yok,
-            At,
-            Tekrarla,
-        }
         let kap = self.buf.len();
         let out_len = out.len();
-        // Düzeltme yönü çekme başına bir kez, doluluktan seçilir (tampon boyutundan bağımsız).
+        // Düzeltme yönü çekme başına bir kez, histerezis ile güncellenir:
+        // tolerans aşılınca hedefe dönene kadar sürer.
         let mut mod_ = None;
         for (i, o) in out.iter_mut().enumerate() {
             if self.hazirlaniyor {
@@ -68,13 +72,18 @@ impl DriftBuffer {
                     continue;
                 }
             }
-            let yon = *mod_.get_or_insert(if self.dolu > self.hedef + self.tolerans {
-                Duzeltme::At
-            } else if self.dolu < self.hedef.saturating_sub(self.tolerans) || self.dolu <= out_len {
-                // alt sinirin altinda ya da bu cekme tamponu bosaltacaksa (sinirda 480 vs 481)
-                Duzeltme::Tekrarla
-            } else {
-                Duzeltme::Yok
+            let yon = *mod_.get_or_insert_with(|| {
+                if self.dolu > self.hedef + self.tolerans {
+                    self.duzeltme = Duzeltme::At;
+                } else if self.dolu < self.hedef.saturating_sub(self.tolerans) || self.dolu <= out_len {
+                    // alt sinirin altinda ya da bu cekme tamponu bosaltacaksa (sinirda 480 vs 481)
+                    self.duzeltme = Duzeltme::Tekrarla;
+                } else if (self.duzeltme == Duzeltme::At && self.dolu <= self.hedef)
+                    || (self.duzeltme == Duzeltme::Tekrarla && self.dolu >= self.hedef)
+                {
+                    self.duzeltme = Duzeltme::Yok;
+                }
+                self.duzeltme
             });
             self.sayac += 1;
             let mut tekrar = false;
@@ -101,6 +110,7 @@ impl DriftBuffer {
                 }
                 self.eksik += (out.len() - i) as u64;
                 self.hazirlaniyor = true;
+                self.duzeltme = Duzeltme::Yok;
                 self.sayac = 0;
                 return;
             }

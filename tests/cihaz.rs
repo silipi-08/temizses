@@ -1,5 +1,5 @@
 use std::time::{Duration, Instant};
-use temizses::cihaz::{cable_sec, dongu_cihazi_mi, mikrofon_adi_sec};
+use temizses::cihaz::{cable_sec, dongu_cihazi_mi, mikrofon_adi_sec, secili_geri_geldi_mi};
 use temizses::ses::{Donusturucu, Durum, YenidenBaglan};
 
 #[test]
@@ -144,4 +144,19 @@ fn yeniden_baglan_hata_sonrasi() {
     y.kapat();
     assert_eq!(y.durum(), Durum::Kapali);
     assert!(!y.deneme_zamani(ms(100_000)));
+}
+
+#[test]
+fn secili_mikrofon_geri_donusu() {
+    let girisler = adlar(&["Mikrofon Dizisi (Realtek(R) Audio)", "USB Mikrofon"]);
+    // Varsayılan izleniyorken ayardaki mikrofon geri geldiyse true.
+    assert!(secili_geri_geldi_mi(&girisler, Some("USB Mikrofon"), true));
+    // Zaten seçili mikrofon aktifse (varsayılan izlenmiyorsa) false.
+    assert!(!secili_geri_geldi_mi(&girisler, Some("USB Mikrofon"), false));
+    // Hâlâ takılı değilse false.
+    assert!(!secili_geri_geldi_mi(&girisler, Some("Yok USB"), true));
+    // Ayar yoksa veya döngü cihazıysa false.
+    assert!(!secili_geri_geldi_mi(&girisler, None, true));
+    let dongu = adlar(&["Mikrofon (NVIDIA Broadcast)"]);
+    assert!(!secili_geri_geldi_mi(&dongu, Some("Mikrofon (NVIDIA Broadcast)"), true));
 }

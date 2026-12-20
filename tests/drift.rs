@@ -166,3 +166,15 @@ fn azken_yuzde_bir_tekrarlar() {
     assert_eq!(alinan, beklenen);
     assert_eq!(d.doluluk(), 400 - 248);
 }
+
+#[test]
+fn asma_sonrasi_hedefe_doner() {
+    let mut d = DriftBuffer::new(960, 480);
+    d.push(&dolu(2400));
+    let mut out = vec![0.0f32; HOP];
+    for _ in 0..400 {
+        d.push(&dolu(HOP));
+        d.pull(&mut out);
+    }
+    assert!(d.doluluk() <= 960, "doluluk {} > 960", d.doluluk());
+}

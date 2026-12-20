@@ -10,7 +10,7 @@
 //!   DriftBuffer'dan çeker. İkisi de bellek ayırmaz, G/Ç yapmaz, kilidi kısa tutar.
 
 use crate::auto_guc::AutoGuc;
-use crate::cihaz::{cable_sec, mikrofon_adi_sec};
+use crate::cihaz::{cable_sec, mikrofon_adi_sec, secili_geri_geldi_mi};
 use crate::denoiser::{Denoiser, HOP};
 use crate::drift::DriftBuffer;
 use crate::gecikme::Olcum;
@@ -559,15 +559,15 @@ fn isleme_dongusu(rx: Receiver<IsMesaj>, mut guc: Guc, izle: bool) {
     }
 }
 
-/// Motoru başlatır (açık durumda). Komutlar `Sender`a, durum değişimleri `Receiver`dan.
+/// Motoru başlatır (`acik`: başlangıçta akışlar açılsın mı). Komutlar `Sender`a, durum değişimleri `Receiver`dan.
 /// `TEMIZSES_IZLE` ortam değişkeni varsa işleme iş parçacığı saniyede bir istatistik yazar.
-pub fn baslat(ayar_mic: Option<String>, guc: Guc) -> (Sender<Komut>, Receiver<Durum>) {
+pub fn baslat(ayar_mic: Option<String>, guc: Guc, acik: bool) -> (Sender<Komut>, Receiver<Durum>) {
     let (komut_tx, komut_rx) = mpsc::channel();
     let (durum_tx, durum_rx) = mpsc::channel();
     let izle = std::env::var_os("TEMIZSES_IZLE").is_some();
     thread::Builder::new()
         .name("temizses-denetim".into())
-        .spawn(move || denetim(komut_rx, durum_tx, ayar_mic, guc, izle))
+        .spawn(move || denetim(komut_rx, durum_tx, ayar_mic, guc, acik, izle))
         .expect("denetim iş parçacığı");
     (komut_tx, durum_rx)
 }
@@ -629,6 +629,18 @@ impl Denetim {
         }
         if a.mic.varsayilan && simdi - a.varsayilan_kontrol >= VARSAYILAN_KONTROL {
             a.varsayilan_kontrol = simdi;
+            if let Some(hedef) = self.ayar_mic.as_deref() {
+                let adlar: Vec<String> = self
+                    .host
+                    .input_devices()
+                    .map(|ds| ds.filter_map(|d| d.name().ok()).collect())
+                    .unwrap_or_default();
+                if secili_geri_geldi_mi(&adlar, Some(hedef), true) {
+                    eprintln!("seçili mikrofon geri geldi: \"{hedef}\"");
+                    self.dene();
+                    return;
+                }
+            }
             let eski = a.mic.varsayilan_adi.clone();
             let simdiki = self.host.default_input_device().and_then(|d| d.name().ok());
             if simdiki != eski {
@@ -639,16 +651,19 @@ impl Denetim {
     }
 }
 
-fn denetim(rx: Receiver<Komut>, durum_tx: Sender<Durum>, ayar_mic: Option<String>, guc: Guc, izle: bool) {
+fn denetim(rx: Receiver<Komut>, durum_tx: Sender<Durum>, ayar_mic: Option<String>, guc: Guc, mut acik: bool, izle: bool) {
     let (is_tx, is_rx) = mpsc::channel();
     let isleyici = thread::Builder::new()
         .name("temizses-isleme".into())
         .spawn(move || isleme_dongusu(is_rx, guc, izle))
         .expect("işleme iş parçacığı");
     let mut dt = Denetim { host: cpal::default_host(), ayar_mic, akis: None, yb: YenidenBaglan::new(), is_tx, izle };
-    let mut acik = true;
     let mut son: Option<Durum> = None;
-    dt.dene();
+    if acik {
+        dt.dene();
+    } else {
+        dt.yb.kapat();
+    }
     loop {
         let d = dt.yb.durum();
         if son != Some(d) {

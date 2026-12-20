@@ -46,11 +46,17 @@ fn calistir() -> anyhow::Result<()> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--dosya" if i + 2 < args.len() => {
+            "--dosya" => {
+                if i + 2 >= args.len() {
+                    anyhow::bail!("--dosya için değer eksik\n{KULLANIM}");
+                }
                 dosya = Some((args[i + 1].clone(), args[i + 2].clone()));
                 i += 3;
             }
-            "--guc" if i + 1 < args.len() => {
+            "--guc" => {
+                if i + 1 >= args.len() {
+                    anyhow::bail!("--guc için değer eksik\n{KULLANIM}");
+                }
                 guc = Guc::parse(&args[i + 1]).ok_or_else(|| {
                     anyhow::anyhow!("geçersiz güç '{}' (tam|orta|hafif|otomatik)\n{KULLANIM}", args[i + 1])
                 })?;
@@ -60,11 +66,17 @@ fn calistir() -> anyhow::Result<()> {
                 canli = true;
                 i += 1;
             }
-            "--mikrofon-dene" if i + 1 < args.len() => {
+            "--mikrofon-dene" => {
+                if i + 1 >= args.len() {
+                    anyhow::bail!("--mikrofon-dene için değer eksik\n{KULLANIM}");
+                }
                 dene = Some(args[i + 1].parse().map_err(|_| anyhow::anyhow!("geçersiz süre\n{KULLANIM}"))?);
                 i += 2;
             }
-            "--mic" if i + 1 < args.len() => {
+            "--mic" => {
+                if i + 1 >= args.len() {
+                    anyhow::bail!("--mic için değer eksik\n{KULLANIM}");
+                }
                 mic = Some(args[i + 1].clone());
                 i += 2;
             }
@@ -88,7 +100,7 @@ fn calistir() -> anyhow::Result<()> {
 
 /// Geçici konsol girişi (Task 6 tepsiyi varsayılan yapacak): motoru çalıştırır, durumları yazar.
 fn canli_calistir(mic: Option<String>, guc: Guc) {
-    let (tx, rx) = temizses::ses::baslat(mic, guc);
+    let (tx, rx) = temizses::ses::baslat(mic, guc, true);
     let yazici = std::thread::spawn(move || {
         for d in rx {
             eprintln!("Durum: {d:?}");

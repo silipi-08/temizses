@@ -30,13 +30,12 @@ pub fn varsayilan_yol() -> Option<PathBuf> {
     Some(PathBuf::from(appdata).join("TemizSes").join("ayarlar.toml"))
 }
 
-/// Dosya yoksa varsayılanlar (yazılmaz). Okunamayan/bozuk dosyada varsayılanlar
-/// döner ve dosya varsayılanlarla yeniden yazılır. Asla panik etmez.
+/// Dosya yoksa veya geçici olarak okunamıyorsa varsayılanlar döner (dosya ezilmez).
+/// Bozuk UTF-8 / TOML dosyada varsayılanlar döner ve dosya yeniden yazılır. Asla panik etmez.
 pub fn yukle(yol: &Path) -> Ayarlar {
     let bytes = match std::fs::read(yol) {
         Ok(b) => b,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ayarlar::default(),
-        Err(_) => return bozuk(yol),
+        Err(_) => return Ayarlar::default(),
     };
     match std::str::from_utf8(&bytes)
         .ok()
@@ -64,7 +63,7 @@ impl Ayarlar {
         let metin = toml::to_string_pretty(self)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         let mut tmp = yol.as_os_str().to_owned();
-        tmp.push(".tmp");
+        tmp.push(format!(".{}.tmp", std::process::id()));
         let tmp = PathBuf::from(tmp);
         std::fs::write(&tmp, metin)?;
         std::fs::rename(&tmp, yol).inspect_err(|_| {
