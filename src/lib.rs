@@ -7,6 +7,7 @@ pub mod gecikme;
 pub mod guc;
 pub mod ses;
 pub mod tepsi;
+pub mod vst2;
 pub mod vurgu;
 
 pub use denoiser::Denoiser;
