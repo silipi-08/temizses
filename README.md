@@ -10,7 +10,7 @@ GPU gerektirmeyen, **DeepFilterNet3** tabanlı gerçek zamanlı Windows mikrofon
 
 1. **Equalizer APO (1.4.2+)** indirip kurun (resmi SourceForge sayfasından).
 2. `DeviceSelector.exe` penceresinde **Capture devices** sekmesine geçin ve **yalnızca kendi mikrofonunuzu** işaretleyip onaylayın (Playback sekmesine dokunmayın).
-3. [Releases](https://github.com/silipi-08/temizses/releases/latest) sayfasından `temizses-v0.1.0-windows-x64.zip` paketini indirin.
+3. [Releases](https://github.com/silipi-08/temizses/releases/latest) sayfasından `temizses-v0.1.1-windows-x64.zip` paketini indirin.
 4. Zip içindeki `temizses.dll` dosyasını `C:\Program Files\EqualizerAPO\VSTPlugins\` klasörüne kopyalayın.
 5. `C:\Program Files\EqualizerAPO\config\config.txt` dosyasına şu satırları ekleyin (`config.example.txt` şablon olarak pakette bulunur):
 
