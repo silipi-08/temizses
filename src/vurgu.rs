@@ -47,6 +47,17 @@ pub fn otomatik_baslat_anahtarda(yol: &str, acik: bool, exe: &Path) -> io::Resul
     Ok(())
 }
 
+/// Run kaydı bu exe'yi gösteriyorsa `true`.
+pub fn otomatik_baslat_acik() -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey_with_flags(RUN_ANAHTARI, KEY_READ)
+        .and_then(|k| k.get_value::<String, _>(DEGER_ADI))
+        .is_ok_and(|v| v.eq_ignore_ascii_case(&format!("\"{}\"", exe.display())))
+}
+
 /// `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` altındaki `TemizSes` değerini günceller.
 pub fn otomatik_baslat(acik: bool) -> io::Result<()> {
     let exe = std::env::current_exe()?;

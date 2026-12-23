@@ -102,12 +102,12 @@ pub struct AEffect {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Mod {
+pub(crate) enum Mod {
     Kapali,
     Aktif(Guc),
 }
 
-fn param_to_mod(p: f32) -> Mod {
+pub(crate) fn param_to_mod(p: f32) -> Mod {
     let v = p.clamp(0.0, 1.0);
     if v < 0.125 {
         Mod::Kapali

@@ -52,7 +52,16 @@ temizses.exe --dosya giris.wav cikis.wav --guc tam
 
 Desteklenen güç değerleri: `tam`, `orta`, `hafif`, `otomatik`. İsteğe bağlı `--rapor` bayrağı `otomatik` modda ayrıntı yazar.
 
-*(Ayrıca eski sanal kablo modu için `--canli` ve sistem tepsisi arayüzü de kaynak kodda yer alır; düşük gecikme için yukarıdaki Equalizer APO VST2 kurulumu önerilir.)*
+*(Eski sanal kablo modu `--canli` ile kaynak kodda durur; düşük gecikme için yukarıdaki Equalizer APO VST2 kurulumu önerilir.)*
+
+## Tepsi Simgesi
+
+`temizses.exe` argümansız açılınca sistem tepsisinde bir mikrofon simgesi gösterir. Ses işlemez; `config.txt` içindeki `temizses.dll` satırını yönetir:
+
+- **Açık:** satırı etkinleştirir ya da başına `#` koyar. Simge açıkken vurgu renginin açık tonunda, kapalıyken gri ve üstü çizilidir.
+- **Güç:** Otomatik / Tam / Orta / Hafif.
+- **Windows ile başlat:** simgeyi oturum açılışına ekler.
+- **Simgeyi kapat:** yalnız simge kapanır, gürültü bastırma sürer.
 
 ## Kaynaktan Derleme
 
