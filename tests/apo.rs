@@ -1,4 +1,4 @@
-use temizses::apo::{guncelle, oku, ApoDurum};
+use temizses::apo::{cihaz_kimligi, guncelle, oku, ApoDurum};
 use temizses::guc::Guc;
 
 const GERCEK: &[u8] =
@@ -54,4 +54,14 @@ fn etkin_satir_varken_yorumlu_satira_dokunulmaz() {
 fn satir_yoksa_uydurulmaz() {
     assert_eq!(oku(b"Preamp: 0 dB\n"), None);
     assert_eq!(guncelle(b"Preamp: 0 dB\n", d(true, Guc::Tam)), None);
+}
+
+#[test]
+fn cihaz_kimligi_temizses_satirinin_ustundeki_device_satirindan_gelir() {
+    let metin = b"Device: {AAA}\r\nPreamp: 0 dB\r\nDevice: Mikrofon {BBB}\r\nVSTPlugin: Library temizses.dll\r\nDevice: {CCC}\r\n";
+    assert_eq!(cihaz_kimligi(metin), Some("{BBB}"));
+    let kapali = b"Device: {BBB}\n# VSTPlugin: Library temizses.dll\nDevice: {CCC}\n";
+    assert_eq!(cihaz_kimligi(kapali), Some("{BBB}"));
+    assert_eq!(cihaz_kimligi(b"Device: all\nVSTPlugin: Library temizses.dll\n"), None);
+    assert_eq!(cihaz_kimligi(b"Device: {AAA}\n"), None);
 }

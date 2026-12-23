@@ -74,6 +74,33 @@ pub fn oku(metin: &[u8]) -> Option<ApoDurum> {
         .map(satir_durumu)
 }
 
+/// TemizSes satırının bağlı olduğu `Device:` satırındaki cihaz kimliği (`{...}`).
+pub fn cihaz_kimligi(metin: &[u8]) -> Option<&str> {
+    let mut kimlik = None;
+    let mut sonuc = None;
+    for ham in metin.split(|b| *b == b'\n') {
+        if let Some(s) = satir_coz(ham) {
+            if !s.yorumlu {
+                return kimlik;
+            }
+            sonuc = sonuc.or(kimlik);
+        } else if let Some(d) = std::str::from_utf8(ham).ok().and_then(|s| s.trim().strip_prefix("Device:")) {
+            kimlik = d.find('{').and_then(|b| d[b..].find('}').map(|s| &d[b..=b + s]));
+        }
+    }
+    sonuc
+}
+
+/// Mikrofonun Windows'ta ve uygulamaların listesinde görünen tam adı.
+pub fn mikrofon_adi(kimlik: &str) -> io::Result<String> {
+    let ozellikler = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(format!(
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\{kimlik}\Properties"
+    ))?;
+    let ad: String = ozellikler.get_value("{a45c254e-df1c-4efd-8020-67d146a850e0},2")?;
+    let surucu: String = ozellikler.get_value("{b3f8fa53-0004-438e-9003-51a46e139bfc},6")?;
+    Ok(format!("{ad} ({surucu})"))
+}
+
 /// Yalnız TemizSes satırlarını değiştirir (etkin satır varsa yalnız etkinleri).
 /// Diğer satırlar bayt bayt korunur. TemizSes satırı yoksa `None`.
 pub fn guncelle(metin: &[u8], yeni: ApoDurum) -> Option<Vec<u8>> {

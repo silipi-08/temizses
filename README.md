@@ -58,6 +58,7 @@ Desteklenen güç değerleri: `tam`, `orta`, `hafif`, `otomatik`. İsteğe bağl
 
 `temizses.exe` argümansız açılınca sistem tepsisinde bir mikrofon simgesi gösterir. Ses işlemez; `config.txt` içindeki `temizses.dll` satırını yönetir:
 
+- **Seçilecek mikrofon:** Discord gibi uygulamalarda seçmeniz gereken cihazın Windows'taki tam adı (`config.txt` içindeki `Device:` satırından).
 - **Açık:** satırı etkinleştirir ya da başına `#` koyar. Simge açıkken vurgu renginin açık tonunda, kapalıyken gri ve üstü çizilidir.
 - **Güç:** Otomatik / Tam / Orta / Hafif.
 - **Windows ile başlat:** simgeyi oturum açılışına ekler.

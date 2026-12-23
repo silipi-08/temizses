@@ -131,6 +131,19 @@ fn durum_metni(d: Result<ApoDurum, &'static str>) -> String {
     }
 }
 
+/// Uygulamalarda seçilecek mikrofonu söyleyen menü satırı.
+fn mikrofon_metni() -> String {
+    let ad = apo::config_yolu()
+        .and_then(std::fs::read)
+        .ok()
+        .and_then(|metin| apo::mikrofon_adi(apo::cihaz_kimligi(&metin)?).ok());
+    match ad {
+        // Menüde tek `&` kısayol harfi sayılır.
+        Some(ad) => format!("Seçilecek mikrofon: {}", ad.replace('&', "&&")),
+        None => "Seçilecek mikrofon bulunamadı".into(),
+    }
+}
+
 /// Sistem tepsisi uygulamasını başlatır. Başka bir örnek zaten çalışıyorsa sessizce çıkar.
 pub fn calistir() -> anyhow::Result<()> {
     let Some(_kilit) = tek_ornek_kilidi() else {
@@ -138,6 +151,7 @@ pub fn calistir() -> anyhow::Result<()> {
     };
 
     let durum_ogesi = MenuItem::new("", false, None);
+    let mikrofon_ogesi = MenuItem::new("", false, None);
     let acik_ogesi = CheckMenuItem::new("Açık", true, false, None);
     let guc_menusu = Submenu::new("Güç", true);
     let mut guc_ogeleri: Vec<(Guc, CheckMenuItem)> = Vec::new();
@@ -152,6 +166,7 @@ pub fn calistir() -> anyhow::Result<()> {
 
     let menu = Menu::new();
     menu.append(&durum_ogesi)?;
+    menu.append(&mikrofon_ogesi)?;
     menu.append(&PredefinedMenuItem::separator())?;
     menu.append(&acik_ogesi)?;
     menu.append(&guc_menusu)?;
@@ -176,8 +191,11 @@ pub fn calistir() -> anyhow::Result<()> {
         let durum = durum_oku();
         let acik = durum.is_ok_and(|d| d.acik);
         let renk = if acik { acik_ton(vurgu::vurgu_rengi()) } else { PASIF_RENK };
-        if gosterilen != Some((durum, renk)) {
-            gosterilen = Some((durum, renk));
+        let mikrofon = mikrofon_metni();
+        let yeni_gorunum = Some((durum, renk, mikrofon.clone()));
+        if gosterilen != yeni_gorunum {
+            gosterilen = yeni_gorunum;
+            mikrofon_ogesi.set_text(&mikrofon);
             let metin = durum_metni(durum);
             durum_ogesi.set_text(&metin);
             let _ = tepsi.set_tooltip(Some(format!("TemizSes — {metin}")));
