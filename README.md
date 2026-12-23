@@ -10,7 +10,7 @@ GPU gerektirmeyen, **DeepFilterNet3** tabanlı gerçek zamanlı Windows mikrofon
 
 1. **Equalizer APO (1.4.2+)** indirip kurun (resmi SourceForge sayfasından).
 2. `DeviceSelector.exe` penceresinde **Capture devices** sekmesine geçin ve **yalnızca kendi mikrofonunuzu** işaretleyip onaylayın (Playback sekmesine dokunmayın).
-3. [Releases](https://github.com/silipi-08/temizses/releases/latest) sayfasından `temizses-v0.1.1-windows-x64.zip` paketini indirin.
+3. [Releases](https://github.com/silipi-08/temizses/releases/latest) sayfasından `temizses-v0.2.0-windows-x64.zip` paketini indirin.
 4. Zip içindeki `temizses.dll` dosyasını `C:\Program Files\EqualizerAPO\VSTPlugins\` klasörüne kopyalayın.
 5. `C:\Program Files\EqualizerAPO\config\config.txt` dosyasına şu satırları ekleyin (`config.example.txt` şablon olarak pakette bulunur):
 
@@ -58,7 +58,7 @@ Desteklenen güç değerleri: `tam`, `orta`, `hafif`, `otomatik`. İsteğe bağl
 
 `temizses.exe` argümansız açılınca sistem tepsisinde bir mikrofon simgesi gösterir. Ses işlemez; `config.txt` içindeki `temizses.dll` satırını yönetir:
 
-- **Seçilecek mikrofon:** Discord gibi uygulamalarda seçmeniz gereken cihazın Windows'taki tam adı (`config.txt` içindeki `Device:` satırından).
+- **Seçilecek mikrofon:** Discord gibi uygulamalarda seçmeniz gereken cihazın Windows'taki tam adı (`Device:` satırı GUID ile yazılmışsa görünür).
 - **Açık:** satırı etkinleştirir ya da başına `#` koyar. Simge açıkken vurgu renginin açık tonunda, kapalıyken gri ve üstü çizilidir.
 - **Güç:** Otomatik / Tam / Orta / Hafif.
 - **Windows ile başlat:** simgeyi oturum açılışına ekler.
