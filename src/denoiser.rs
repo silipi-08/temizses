@@ -6,7 +6,8 @@ use ndarray::{ArrayView2, ArrayViewMut2};
 pub const HOP: usize = 480;
 
 // deep-filter.exe CLI varsayılanları (enhance_wav.rs): kütüphane varsayılanlarından farklıdır.
-const MIN_DB_THRESH: f32 = -15.0;
+// MIN_DB_THRESH hariç (CLI -15): 0, modelin "yalnız gürültü" dediği kareleri susturur; klavye sızıntısı için.
+const MIN_DB_THRESH: f32 = 0.0;
 const MAX_DB_ERB_THRESH: f32 = 35.0;
 const MAX_DB_DF_THRESH: f32 = 35.0;
 const REDUCE_MASK: ReduceMask = ReduceMask::MAX;
