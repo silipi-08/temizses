@@ -1,3 +1,5 @@
+use df::tract::{DfParams, DfTract, ReduceMask, RuntimeParams};
+use ndarray::{ArrayView2, ArrayViewMut2};
 use std::path::Path;
 use std::process::Command;
 use temizses::Denoiser;
@@ -18,9 +20,8 @@ fn oku(yol: &Path) -> Vec<f32> {
 fn ayni_cikis_cli_ile() {
     let ref_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join("ref");
     std::fs::create_dir_all(&ref_dir).unwrap();
-    // Referans: CLI varsayılanları (post-filter kapalı, atten 100), yalnız min eşik bizimki; -D yok.
+    // Referans: saf CLI varsayılanları (post-filter kapalı, atten 100), -D yok.
     let durum = Command::new(REFERANS_EXE)
-        .args(["--min-db-thresh", "0"])
         .arg("-o")
         .arg(&ref_dir)
         .arg(GIRIS)
@@ -34,8 +35,8 @@ fn ayni_cikis_cli_ile() {
 
     let mut d = Denoiser::new(100.0).unwrap();
     let mut cikti = vec![0f32; girdi.len()];
-    // Referans yalnız tam hop'ları işler; kuyruk (kısmi hop) sıfır kalır.
-    let tam = girdi.len() / HOP * HOP;
+    // İlk 1,2 sn: eşik CLI ile aynı. Sonrasında konuşma duraklarsa eşik bilerek yükselir, çıkış ayrılır.
+    let tam = 120 * HOP;
     for (g, c) in girdi[..tam].chunks_exact(HOP).zip(cikti[..tam].chunks_exact_mut(HOP)) {
         d.process_hop(g.try_into().unwrap(), c.try_into().unwrap());
     }
@@ -64,4 +65,35 @@ fn klavye_sizintisi_az() {
         }
     }
     assert!(sizan <= 45, "sızan kare {sizan}");
+}
+
+/// Konuşurken klavyeye basınca kelimeler yutulmamalı: sabit -15 eşiğinde duyulan karelerin
+/// en çok %5'i susabilir. Ham kaydın 35-50 sn'si konuşma (modelin geçmişi için), 50-80 sn'si
+/// konuşma + klavye.
+#[test]
+fn konusurken_klavye_kelime_yutturmuyor() {
+    let ham = oku(Path::new("D:/olcum/broadcast-ab/ham.wav"));
+    let rp = RuntimeParams::default_with_ch(1)
+        .with_atten_lim(100.0)
+        .with_thresholds(-15.0, 35.0, 35.0)
+        .with_mask_reduce(ReduceMask::MAX);
+    let mut eski = DfTract::new(DfParams::default(), &rp).unwrap();
+    let mut yeni = Denoiser::new(100.0).unwrap();
+    let db = |x: &[f32; HOP]| 10.0 * (x.iter().map(|v| v * v).sum::<f32>() / HOP as f32 + 1e-12).log10();
+    let (mut e, mut y) = ([0f32; HOP], [0f32; HOP]);
+    let (mut duyulan, mut susan) = (0, 0);
+    for (i, g) in ham[35 * 48_000..80 * 48_000].chunks_exact(HOP).enumerate() {
+        eski.process(
+            ArrayView2::from_shape((1, HOP), g).unwrap(),
+            ArrayViewMut2::from_shape((1, HOP), &mut e[..]).unwrap(),
+        )
+        .unwrap();
+        yeni.process_hop(g.try_into().unwrap(), &mut y);
+        if i >= 15 * 100 && db(&e) > -50.0 {
+            duyulan += 1;
+            susan += (db(&e) - db(&y) > 15.0) as usize;
+        }
+    }
+    assert!(duyulan > 1000, "duyulan kare {duyulan}");
+    assert!(susan * 20 <= duyulan, "{duyulan} karenin {susan} tanesi sustu");
 }
