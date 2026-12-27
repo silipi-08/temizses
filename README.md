@@ -66,6 +66,7 @@ Desteklenen güç değerleri: `tam`, `orta`, `hafif`, `otomatik`. İsteğe bağl
 - **Açık:** satırı etkinleştirir ya da başına `#` koyar. Simge açıkken vurgu renginin açık tonunda, kapalıyken gri ve üstü çizilidir.
 - **Güç:** Otomatik / Tam / Orta / Hafif.
 - **Windows ile başlat:** simgeyi oturum açılışına ekler.
+- **Güncellemeleri denetle (günde bir):** simge açıkken günde bir kez GitHub'da yeni sürüm arar. Varsa simgede turuncu nokta belirir ve menüdeki satır indirme sayfasını açar. Kendiliğinden hiçbir şey indirmez ya da kurmaz; GitHub'a sıradan bir web isteğinden başka veri gitmez. İşareti kaldırınca istek yapılmaz.
 - **Simgeyi kapat:** yalnız simge kapanır, gürültü bastırma sürer.
 
 ## Kaynaktan Derleme

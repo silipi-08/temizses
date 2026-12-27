@@ -4,6 +4,7 @@
 
 use crate::apo::{self, ApoDurum};
 use crate::guc::Guc;
+use crate::guncelleme::{self, Kayit, Surum};
 use crate::vurgu;
 use muda::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tray_icon::{Icon, TrayIconBuilder};
@@ -15,6 +16,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 const YENILEME_MS: u32 = 2000;
 const PASIF_RENK: [u8; 3] = [170, 170, 170];
+const UYARI_RENGI: [u8; 3] = [255, 140, 0];
 
 struct TekOrnek(HANDLE);
 
@@ -61,9 +63,11 @@ fn acik_ton(renk: [u8; 3]) -> [u8; 3] {
     renk.map(|k| (k as f32 * 0.35 + 255.0 * 0.65).round() as u8)
 }
 
-/// 32x32 RGBA mikrofon simgesi; `cizgili` ise üstünde çapraz çizgi (kapalı).
-pub fn simge_olustur(renk: [u8; 3], cizgili: bool) -> Result<Icon, tray_icon::BadIcon> {
-    const N: u32 = 32;
+const N: u32 = 32;
+
+/// 32x32 RGBA mikrofon simgesi; `cizgili` ise üstünde çapraz çizgi (kapalı),
+/// `noktali` ise sağ altta turuncu nokta (yeni sürüm var).
+fn simge_rgba(renk: [u8; 3], cizgili: bool, noktali: bool) -> Vec<u8> {
     let mut rgba = vec![0u8; (N * N * 4) as usize];
     for y in 0..N {
         for x in 0..N {
@@ -95,6 +99,15 @@ pub fn simge_olustur(renk: [u8; 3], cizgili: bool) -> Result<Icon, tray_icon::Ba
                 // Çizginin iki yanında boşluk bırak ki mikrofondan ayrılsın.
                 alpha = alpha.min((cizgi - 3.0).clamp(0.0, 1.0)).max((2.0 - cizgi).clamp(0.0, 1.0));
             }
+            let mut renk = renk;
+            if noktali {
+                let nokta = (px - 25.5).hypot(py - 25.5) - 5.5;
+                if nokta < 0.5 {
+                    renk = UYARI_RENGI;
+                }
+                // Noktanın çevresinde boşluk bırak ki mikrofondan ayrılsın.
+                alpha = alpha.min((nokta - 1.0).clamp(0.0, 1.0)).max((0.5 - nokta).clamp(0.0, 1.0));
+            }
             let a = (alpha * 255.0).round() as u8;
             let idx = ((y * N + x) * 4) as usize;
             rgba[idx] = renk[0];
@@ -103,7 +116,11 @@ pub fn simge_olustur(renk: [u8; 3], cizgili: bool) -> Result<Icon, tray_icon::Ba
             rgba[idx + 3] = a;
         }
     }
-    Icon::from_rgba(rgba, N, N)
+    rgba
+}
+
+fn simge_olustur(renk: [u8; 3], cizgili: bool, noktali: bool) -> Result<Icon, tray_icon::BadIcon> {
+    Icon::from_rgba(simge_rgba(renk, cizgili, noktali), N, N)
 }
 
 const GUCLER: [(Guc, &str); 4] = [
@@ -162,6 +179,10 @@ pub fn calistir() -> anyhow::Result<()> {
     }
     let baslat_ogesi =
         CheckMenuItem::new("Windows ile başlat", true, vurgu::otomatik_baslat_acik(), None);
+    let kayit = Kayit(guncelleme::ANAHTAR);
+    let surum_ogesi = MenuItem::new("", false, None);
+    let denetle_ogesi =
+        CheckMenuItem::new("Güncellemeleri denetle (günde bir)", true, kayit.denetle(), None);
     let cikis_ogesi = MenuItem::new("Simgeyi kapat", true, None);
 
     let menu = Menu::new();
@@ -172,12 +193,17 @@ pub fn calistir() -> anyhow::Result<()> {
     menu.append(&guc_menusu)?;
     menu.append(&baslat_ogesi)?;
     menu.append(&PredefinedMenuItem::separator())?;
+    menu.append(&surum_ogesi)?;
+    menu.append(&denetle_ogesi)?;
+    menu.append(&PredefinedMenuItem::separator())?;
     menu.append(&cikis_ogesi)?;
 
     let tepsi = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
-        .with_icon(simge_olustur(PASIF_RENK, true)?)
+        .with_icon(simge_olustur(PASIF_RENK, true, false)?)
         .build()?;
+
+    guncelleme::baslat();
 
     // Dosya APO Editor'den de değişebilir; zamanlayıcı döngüyü uyandırıp yeniden okutur.
     unsafe {
@@ -192,14 +218,21 @@ pub fn calistir() -> anyhow::Result<()> {
         let acik = durum.is_ok_and(|d| d.acik);
         let renk = if acik { acik_ton(vurgu::vurgu_rengi()) } else { PASIF_RENK };
         let mikrofon = mikrofon_metni();
-        let yeni_gorunum = Some((durum, renk, mikrofon.clone()));
+        let yeni_surum = kayit.yeni_surum(Surum::calisan());
+        let yeni_gorunum = Some((durum, renk, mikrofon.clone(), yeni_surum));
         if gosterilen != yeni_gorunum {
             gosterilen = yeni_gorunum;
             mikrofon_ogesi.set_text(&mikrofon);
             let metin = durum_metni(durum);
             durum_ogesi.set_text(&metin);
-            let _ = tepsi.set_tooltip(Some(format!("TemizSes — {metin}")));
-            let _ = tepsi.set_icon(Some(simge_olustur(renk, !acik)?));
+            let ek = if yeni_surum.is_some() { " · yeni sürüm var" } else { "" };
+            let _ = tepsi.set_tooltip(Some(format!("TemizSes — {metin}{ek}")));
+            let _ = tepsi.set_icon(Some(simge_olustur(renk, !acik, yeni_surum.is_some())?));
+            surum_ogesi.set_text(match yeni_surum {
+                Some(s) => format!("Yeni sürüm v{s}: indirme sayfasını aç"),
+                None => format!("Sürüm v{}", Surum::calisan()),
+            });
+            surum_ogesi.set_enabled(yeni_surum.is_some());
             acik_ogesi.set_enabled(durum.is_ok());
             guc_menusu.set_enabled(durum.is_ok());
             acik_ogesi.set_checked(acik);
@@ -225,6 +258,13 @@ pub fn calistir() -> anyhow::Result<()> {
             } else if id == baslat_ogesi.id() {
                 let _ = vurgu::otomatik_baslat(baslat_ogesi.is_checked());
                 baslat_ogesi.set_checked(vurgu::otomatik_baslat_acik());
+            } else if id == denetle_ogesi.id() {
+                let _ = kayit.denetle_yaz(denetle_ogesi.is_checked());
+                denetle_ogesi.set_checked(kayit.denetle());
+            } else if id == surum_ogesi.id() {
+                if let Some(s) = yeni_surum {
+                    guncelleme::sayfayi_ac(s);
+                }
             } else if let Ok(d) = durum_oku() {
                 let yeni = if id == acik_ogesi.id() {
                     ApoDurum { acik: !d.acik, ..d }
@@ -238,4 +278,23 @@ pub fn calistir() -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nokta_yalniz_yeni_surumde() {
+        let turuncu = |rgba: Vec<u8>| rgba.chunks(4).filter(|p| p[3] == 255 && p[..3] == UYARI_RENGI).count();
+        assert_eq!(turuncu(simge_rgba(PASIF_RENK, false, false)), 0);
+        assert!(turuncu(simge_rgba(PASIF_RENK, false, true)) > 50);
+        if let Ok(yol) = std::env::var("SIMGE_DOK") {
+            let hepsi: Vec<u8> = [(false, true), (true, true), (false, false)]
+                .into_iter()
+                .flat_map(|(c, n)| simge_rgba([150, 200, 240], c, n))
+                .collect();
+            std::fs::write(yol, hepsi).unwrap();
+        }
+    }
 }
