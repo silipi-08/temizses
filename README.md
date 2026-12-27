@@ -24,6 +24,10 @@ VSTPlugin: Library temizses.dll
 
 6. Discord, oyun, OBS vb. uygulamalarda giriş aygıtı olarak doğrudan **kendi mikrofonunuzu** seçin. Ayrı bir uygulama açık tutmanız gerekmez; Windows her açıldığında otomatik çalışır.
 
+7. **Discord kullanıyorsanız bu adımı atlamayın:** Ayarlar › Ses ve Görüntü › Gelişmiş Ses Ayarları bölümünde **Sistem Ses Girişi İşlemesini Atla** seçeneğini **kapatın**.
+
+> **Neden?** Bu seçenek açıkken Discord mikrofonu Windows'un ses işlemesini atlayarak açar; Equalizer APO ve dolayısıyla TemizSes hiç devreye girmez, üstelik hiçbir hata da görünmez. TemizSes Discord'da işe yaramıyor gibiyse önce buraya bakın. Sesin iki kez temizlenmemesi için Discord'un kendi **Gürültü Engelleme** ayarını da "Yok" yapmanız önerilir.
+
 ## `Guc` Parametresi
 
 `config.txt` dosyasını kaydedince değişiklik yeniden başlatma olmadan anında uygulanır:
